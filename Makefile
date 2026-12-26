@@ -1,7 +1,10 @@
-REGION     ?= eu-north-1
-CLUSTER    ?= k8s-homelab
-TF_DIR     ?= terraform
-KUBECONFIG ?= $(HOME)/.kube/config-aws
+REGION         ?= eu-north-1
+CLUSTER        ?= k8s-homelab
+TF             ?= tofu
+TF_DIR         ?= terraform
+AWS_KUBECONFIG ?= $(HOME)/.kube/config-aws
+
+KUBECTL := KUBECONFIG=$(AWS_KUBECONFIG) kubectl
 
 .DEFAULT_GOAL := help
 .PHONY: help init plan up kubeconfig nodes down check
@@ -9,33 +12,33 @@ KUBECONFIG ?= $(HOME)/.kube/config-aws
 help: ## list commands
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-12s %s\n", $$1, $$2}'
 
-init: ## terraform init
-	terraform -chdir=$(TF_DIR) init
+init: ## tofu init
+	$(TF) -chdir=$(TF_DIR) init
 
-plan: ## terraform plan
-	terraform -chdir=$(TF_DIR) plan
+plan: ## tofu plan
+	$(TF) -chdir=$(TF_DIR) plan
 
 up: init ## create VPC + EKS and configure kubectl (about 15-20 min)
-	terraform -chdir=$(TF_DIR) apply $(TF_FLAGS)
+	$(TF) -chdir=$(TF_DIR) apply $(TF_FLAGS)
 	$(MAKE) kubeconfig
 	$(MAKE) nodes
 
 kubeconfig: ## generate kubeconfig in ~/.kube/config-aws
-	@mkdir -p $(dir $(KUBECONFIG))
-	aws eks update-kubeconfig --region $(REGION) --name $(CLUSTER) --kubeconfig $(KUBECONFIG)
-	@echo "Set in your terminal: export KUBECONFIG=$(KUBECONFIG)"
+	@mkdir -p $(dir $(AWS_KUBECONFIG))
+	aws eks update-kubeconfig --region $(REGION) --name $(CLUSTER) --kubeconfig $(AWS_KUBECONFIG)
+	@echo "Set in your terminal: export KUBECONFIG=$(AWS_KUBECONFIG)"
 
 nodes: ## show nodes and pods
-	KUBECONFIG=$(KUBECONFIG) kubectl get nodes -o wide
-	KUBECONFIG=$(KUBECONFIG) kubectl get pods -A
+	$(KUBECTL) get nodes -o wide
+	$(KUBECTL) get pods -A
 
-down: ## delete Ingresses/LoadBalancers from the cluster, then terraform destroy
-	-@KUBECONFIG=$(KUBECONFIG) kubectl delete ingress -A --all --timeout=60s
-	-@KUBECONFIG=$(KUBECONFIG) kubectl get svc -A --no-headers 2>/dev/null \
+down: ## delete Ingresses/LoadBalancers from the cluster, then tofu destroy
+	-@$(KUBECTL) delete ingress -A --all --timeout=60s
+	-@$(KUBECTL) get svc -A --no-headers 2>/dev/null \
 	  | awk '$$3=="LoadBalancer" {print $$1, $$2}' \
-	  | while read ns name; do KUBECONFIG=$(KUBECONFIG) kubectl delete svc -n $$ns $$name --timeout=60s; done
+	  | while read ns name; do $(KUBECTL) delete svc -n $$ns $$name --timeout=60s; done
 	-@sleep 20
-	terraform -chdir=$(TF_DIR) destroy $(TF_FLAGS)
+	$(TF) -chdir=$(TF_DIR) destroy $(TF_FLAGS)
 	$(MAKE) check
 
 check: ## check that nothing is left running and billing
