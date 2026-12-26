@@ -6,8 +6,6 @@ locals {
 data "aws_availability_zones" "available" {
   state = "available"
 }
-data "aws_caller_identity" "me" {}
-
 variable "region" {
   type    = string
   default = "eu-north-1"
