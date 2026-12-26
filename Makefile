@@ -7,7 +7,7 @@ AWS_KUBECONFIG ?= $(HOME)/.kube/config-aws
 KUBECTL := KUBECONFIG=$(AWS_KUBECONFIG) kubectl
 
 .DEFAULT_GOAL := help
-.PHONY: help init plan up kubeconfig nodes down check
+.PHONY: help init plan up kubeconfig nodes test test-clean down check
 
 help: ## list commands
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-12s %s\n", $$1, $$2}'
@@ -31,6 +31,18 @@ kubeconfig: ## generate kubeconfig in ~/.kube/config-aws
 nodes: ## show nodes and pods
 	$(KUBECTL) get nodes -o wide
 	$(KUBECTL) get pods -A
+
+test: ## deploy the nginx test app and wait until the NLB answers 200
+	$(KUBECTL) apply -f k8s/test-nginx.yaml
+	@HOST=""; until [ -n "$$HOST" ]; do \
+	  HOST=$$($(KUBECTL) get svc nginx-test -o jsonpath='{.status.loadBalancer.ingress[0].hostname}'); sleep 5; \
+	done; \
+	echo "URL: http://$$HOST"; \
+	until curl -s -o /dev/null -w '%{http_code}' --max-time 5 "http://$$HOST" | grep -q 200; do sleep 10; done; \
+	echo "nginx answers 200"
+
+test-clean: ## delete the test app (this also removes the NLB)
+	-$(KUBECTL) delete -f k8s/test-nginx.yaml
 
 down: ## delete Ingresses/LoadBalancers from the cluster, then tofu destroy
 	-@$(KUBECTL) delete ingress -A --all --timeout=60s
