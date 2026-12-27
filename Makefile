@@ -44,6 +44,15 @@ test: ## deploy the nginx test app and wait until the NLB answers 200
 test-clean: ## delete the test app (this also removes the NLB)
 	-$(KUBECTL) delete -f k8s/test-nginx.yaml
 
+test-ingress: ## deploy two apps behind one ALB and wait until both answer
+	$(KUBECTL) apply -f k8s/test-ingress.yaml
+	@HOST=""; until [ -n "$$HOST" ]; do \
+	  HOST=$$($(KUBECTL) get ingress demo -o jsonpath='{.status.loadBalancer.ingress[0].hostname}'); sleep 5; \
+	done; \
+	echo "URL: http://$$HOST"; \
+	until curl -s --max-time 5 "http://$$HOST/app1" | grep -q app1 && curl -s --max-time 5 "http://$$HOST/app2" | grep -q app2; do sleep 10; done; \
+	echo "both apps answer"
+
 down: ## delete Ingresses/LoadBalancers from the cluster, then tofu destroy
 	-@$(KUBECTL) delete ingress -A --all --timeout=60s
 	-@$(KUBECTL) get svc -A --no-headers 2>/dev/null \
