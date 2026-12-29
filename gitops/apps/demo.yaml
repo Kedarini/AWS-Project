@@ -11,7 +11,7 @@ spec:
     path: k8s/demo
   destination:
     server: https://kubernetes.default.svc
-    namespace: defualt
+    namespace: default
   syncPolicy:
     automated:
       prune: true
