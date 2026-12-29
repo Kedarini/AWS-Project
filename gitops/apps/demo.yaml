@@ -1,0 +1,18 @@
+apiVersion: argoproj.io/v1alhpa1
+kind: Application
+metadata:
+  name: Demo
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Kedarini/AWS-Project.git
+    targetRevision: main
+    path: k8s/demo
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: defualt
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

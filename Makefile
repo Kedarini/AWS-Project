@@ -53,7 +53,17 @@ test-ingress: ## deploy two apps behind one ALB and wait until both answer
 	until curl -s --max-time 5 "http://$$HOST/app1" | grep -q app1 && curl -s --max-time 5 "http://$$HOST/app2" | grep -q app2; do sleep 10; done; \
 	echo "both apps answer"
 
+bootstrap: ## register the root Argo CD app (GitOps takes over from here)
+	$(KUBECTL) apply -f gitops/root.yaml
+
+argocd-pass: ## print the initial Argo CD admin password
+	@$(KUBECTL) -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d; echo
+
+argocd-ui: ## Argo CD UI on https://localhost:8080 (Ctrl+C to stop)
+	$(KUBECTL) -n argocd port-forward svc/argocd-server 8080:443
+
 down: ## delete Ingresses/LoadBalancers from the cluster, then tofu destroy
+	-@$(KUBECTL) -n argocd scale statefulset argocd-application-controller --replicas=0
 	-@$(KUBECTL) delete ingress -A --all --timeout=60s
 	-@$(KUBECTL) get svc -A --no-headers 2>/dev/null \
 	  | awk '$$3=="LoadBalancer" {print $$1, $$2}' \
